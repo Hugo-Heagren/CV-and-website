@@ -11,7 +11,7 @@ from lxml import etree
 import rcssmin
 import json
 from lib import bib_parser as bp
-from datatable import rbind
+import pandas as pd
 
 # * Arguments
 
@@ -111,7 +111,8 @@ env.filters["html_mung"] = html_mung
 
 # ** Datatables
 
-env.filters["rbind"] = rbind
+# TODO not sure what to do here.
+env.filters["dataframe_concat"] = pd.concat
 
 # ** Ordinals
 
@@ -198,4 +199,4 @@ with open(out_dir / "robots.txt", "w") as robots:
 
 # ** Copy all the assets
 
-copytree(repo_dir / "assets", out_dir / "assets", dirs_exist_ok=True)
+copytree(repo_dir / "assets", out_dir / "assets", dirs_exist_ok=True) 

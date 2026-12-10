@@ -5,7 +5,7 @@
     <link rel="stylesheet"
           href="https://cdn.jsdelivr.net/npm/charts.css/dist/charts.min.css">
 {% endblock %}
-{% set class_list = research | selectattr('type', 'eq', 'teaching') | selectattr("eval_data") %}
+{% set class_list = research | selectattr('type', 'eq', 'teaching') | selectattr("file") %}
 {% set title = "Teaching Evals" %}
 {% block toc %}
     {{ toc_item('averages', 'Averages across all teaching') }}
@@ -71,32 +71,26 @@
         </blockquote>
         {% macro scores_table(table) -%}
             <table class="charts-css bar data-spacing-5 data-outside show-heading show-labels">
-                <caption>Mean score for quantitative questions (n={{ table.nrows }})</caption>
+                <caption>Mean score for quantitative questions (n={{ table[table.columns[0]].count() }})</caption>
                 <caption class="table-leader">The seminar leader:</caption>
-                {% for q in table.names %}
-                    {% set mean = table[q].mean()[0,0] %}
-                    {% if mean != None %}
+                {% for q in eval_schema['columns'] | selectattr('type', 'eq', 'integer') %}
+		       {% set mean = table[q.name].mean() %}
                         <tr>
                             <th scope="row">
-                                {{ eval_schema['columns']
-                                | selectattr('name', 'eq', q) 
-                                | map(attribute='shortname')
-                                | first }}
+			      {{ q.shortname }}
                             </th>
                             <td style="--size: {{ mean / 5 }}">
                                 <span class="data">{{ mean | round(1) }}</span>
                             </td>
-                        </tr>
-                    {% endif %}
                 {% endfor %}
             </table>
         {%- endmacro %}
         <section id="averages">
             <h2>Averages across all teaching</h2>
-            {% set all_evals = research | selectattr('type', 'eq', 'teaching') | selectattr("eval_data") | map(attribute='eval_data') | rbind %}
+            {% set all_evals = research | selectattr('type', 'eq', 'teaching') | selectattr("file") | map(attribute='eval_data') | dataframe_concat %}
             {{ scores_table(all_evals) }}
         </section>
-        {% for t in research | selectattr('type', 'eq', 'teaching') | selectattr("eval_data") %}
+        {% for t in research | selectattr('type', 'eq', 'teaching') | selectattr("file") %}
             <section id="{{ t.id }}">
                 <h2>
                     {{- t.title -}}
@@ -105,9 +99,9 @@
                 </h2>
                 {% set tbl = t.eval_data %}
                 {{ scores_table(tbl) }}
-                {% for q in tbl.names %}
-                    {% set comments = tbl[q].to_list() | first | select('string') | reject('eq', '') | list %}
-                    {% if comments | length > 0 %}
+                {% for q in tbl.columns  %}
+                    {% set comments = tbl[q].to_list() | select('string') %}
+                    {% if comments | first %}
                         <h3>{{ q }}</h3>
                         {% for c in comments %}
                             <blockquote class="no-collapse-whitespace">

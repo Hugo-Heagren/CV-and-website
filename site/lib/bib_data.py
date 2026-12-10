@@ -1,5 +1,5 @@
 from edtf import EDTFObject
-import datatable
+import pandas as pd
 
 bib_date_components = {"day", "month", "year", "hour", "minute", "second", "timezone"}
 
@@ -39,10 +39,13 @@ class BibEntry(dict):
             if val:
                 return val
             elif data_file_list:
-                dt = datatable.Frame()
+                dt = pd.concat(
+                    (pd.read_csv(data_file) for data_file in data_file_list),
+                    ignore_index=True
+                )
                 # Collect all the data into the table
-                for data_file in data_file_list:
-                    dt = datatable.rbind(dt, datatable.fread(data_file))
+                # for data_file in data_file_list:
+                #     dt = datatable.rbind(dt, datatable.fread(data_file))
                 self.eval_data = dt
                 return dt
             else:
