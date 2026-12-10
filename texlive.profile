@@ -12,6 +12,7 @@ selected_scheme scheme-custom
 # You can list them, one per line, as follows:
 collection-latexextra 1
 collection-bibtexextra 1
+collection-fontsextra 1
 
 #=[ Paths ]=====================================================================
 # These paths are the defaults in portable mode, which the action enforces.
