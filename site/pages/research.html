@@ -13,182 +13,261 @@
     </svg>
 {% endset %}
 {% block content %}
+    <header>
+        ({{ sql("select coalesce(symbol || '&nbsp;' || name,
+        'otherwise refeered') from statuses order by symbol asc;") |
+        map(attribute='coalesce') | join(", ") }})
+    </header>
     <section>
-        <h2>Papers</h2>
-        <span>({{ info.symbols.invited }} invited, otherwise
-        refereed)</span>
+        <h2>Articles</h2>
+        {# <span>({{ info.symbols.invited }} invited, otherwise
+    refereed)</span> #}
         <dl class="paper-list">
-            {% for p in research | selectattr("type", "in", ["article", "incollection"]) | sort(attribute="date", reverse=true) %}
-                {% set link = (p.url or p.doi) %}
+            {% for p in sql("
+                SELECT   title,
+                date,
+                Coalesce(url, 'https://doi.org/'
+                || doi) AS link,
+                shorttitle,
+                journal_title,
+                abstract,
+                file_path
+                FROM     articles
+                INNER JOIN people
+                ON articles.author = people.personid
+                WHERE    firstname = 'Hugo'
+                AND lastname = 'Heagren'
+                ORDER BY articles.date DESC;
+                ") %}
                 <div class="article">
                     <dt class="decoration">
-                        <time datetime="{{ p.date }}">
-                            {% if p.pubstate == "forthcoming" %}
-                                Forth.
-                            {% else %}
-                                {{ p.year }}
-                            {% endif %}
-                        </time>
+                        {%- if p.date -%}
+                            <time datetime="{{ p.date }}">{{ p.date.year }}</time>
+                        {%- else -%}
+                            Forth.
+                        {%- endif -%}
                     </dt>
-                    {%- if p.file -%}
-                        <a href="{{ p.file }}"
-                           download="Hugo-Heagren-{{ p.shorttitle }}-{{ p.year }}.pdf">{{ fileicon }}</a>
-                    {%- endif -%}
+                    <a href="{{ p.file_path }}"
+                       download="Hugo-Heagren-{{ p.shorttitle }}-{{ p.date.year }}.pdf">{{ fileicon }}</a>
                     <dd>
                         <div class="article-text">
-                            {%- if link %}<a href={{ link }}>
-                            {% endif -%}
+                            {{ '<a href="' ~ p.link ~'">' if p.link}}
                             {{- p.title -}}
-                        {%- if link %}</a>
-                    {% endif -%}
-                    {%- if p.type == 'article' %}
-                        <i> {{ p.journaltitle or p.journal }}</i>
-                    {%- elif p.type == 'incollection' %}
-                        <i>{{ p.booktitle }}</i> edited by {{ " " }}
-                        {%- for e in p.editor -%}
-                            {%- if loop.index > 1 and loop.last %}{{ " and " }}
-                            {%- elif loop.index > 1 -%}
-                                {{ ", " }}
+                            {{"</a>" if p.link }}
+                            <i> {{ p.journal_title }}</i>
+                            {% if p.abstract %}
+                                <details class="abstract">
+                                    <summary class="decoration abstract-label">abstract</summary>
+                                    <p>{{ p.abstract }}</p>
+                                </details>
                             {%- endif -%}
-                            {{- e -}}
-                        {%- endfor -%}
-                    {%- endif -%}
-                    {{- '&nbsp;' ~ info.symbols[p.entrysubtype] if p.entrysubtype -}}
-                    {% if p.abstract %}
-                        <details class="abstract">
-                            <summary class="decoration abstract-label">abstract</summary>
-                            <p>{{ p.abstract }}</p>
-                        </details>
-                    {%- endif -%}
+                        </div>
+                    </dd>
                 </div>
-            </dd>
-        </div>
-    {% endfor %}
-</dl>
-</section>
-<section id="dissertation">
-    <h2>Dissertation</h2>
-    <dl class="paper-list">
-        {# This isn't a particularly idiomatic way to do this, but it
-     matches the structure of the rest of the page, which is the
-important thing. #}
-        {% for d in research | selectattr("type", "eq", "thesis") %}
-            <div class="article">
-                <dt class="decoration">
-                    <time datetime="{{ d.date }}">{{ d.year }}</time>
-                </dt>
-                <a href="{{ d.file }}"
-                   download="Hugo-Heagren-{{ d.shorttitle }}-{{ d.year }}.pdf">{{ fileicon }}</a>
-                <dd>
-                    {{ d.title }} <i>({{ d.institution | first }})</i>
-                    <details class="abstract">
-                        <summary class="decoration abstract-label">abstract</summary>
-                        {#
-      The biblatex-xml conversion mechanism stores the abstract as a
-      flat string. Because I can't recover the right line breaks, I'm
-      just printing it manually. At some point I'll move to a proper
-      database and this problem will go away. See
-      https://tex.stackexchange.com/q/80281/238079 for discussion. #}
-                        <p>Many philosophers have presumed something like:</p>
-                        <p>
-                            {# djlint:off H021 #}
-                            <span style="font-weight: bold;">Unity.</span>
-                            <span style="font-style: italic;">
-                                {# djlint:on #} The nature of the
-                                significance of names, perceptual
-                                experiences and singular thoughts is
-                                the same. This shared significance
-                                is often called ‘content’.
-                            </span>
-                        </p>
-                        <p>
-                            This presumption has gone largely undefended, though it has
-                            been relied on in a variety of philosophical work. The purpose
-                            of this dissertation is to provide good reasons to think it is
-                            true, and to draw out its immediate and significant
-                            consequences. This latter goal requires three separate
-                            theories: of what has content, of what content is, and of how
-                            it is determined what content is had by which things which
-                            have it. I devote a chapter to each.
-                        </p>
-                        <p>
-                            Chapter 1 introduces the terms of the project, and situates it
-                            with respect to some recent figures.
-                        </p>
-                        <p>
-                            Chapter 2 offers a good reason to believe Unity and also
-                            functions as a historical survey. Summarising the literature
-                            on these issues since Frege, I divide the examples and cases
-                            which arise in these discussions into four groups, and show
-                            that each kind of case arises in discussions of all three
-                            phenomena. On this basis I offer a methodological argument for
-                            Unity. I believe this is the first such argument.
-                        </p>
-                        <p>
-                            In Chapter 3 I argue for a view of what things have content.
-                            This is important because prima facie, names, thoughts and
-                            perceptual experiences are very different kinds of thing, and
-                            it would be surprising if they bore identical relations to the
-                            world. In fact I show that names, thoughts and experiences are
-                            not the things which really bear content and that the things
-                            which do are not so different after all: utterances of names,
-                            cognitive tokens of concepts, and ‘object files’.
-                        </p>
-                        <p>
-                            Chapter 4 describes my theory of the nature of the
-                            ‘significance’ in Unity: something’s significance is a
-                            combination of its referent (if any), and the properties an
-                            agent judges to hold of that referent. I show that when
-                            properly understood, the account handles well all the existing
-                            concerns across the literature.
-                        </p>
-                        <p>
-                            This kind of account is not new. Those who have held similar
-                            views (and even those who have argued against them) have all
-                            assumed that on such a view, what referent something has is
-                            determined by the satisfaction of the properties believed to
-                            hold of that referent. This principle has been the basis of
-                            many arguments against views like mine and I reject it. But
-                            this leaves a gap in my account: if reference is not
-                            determined by satisfaction, how is it determined? In Chapter 5
-                            I close with a discussion of what fixes each aspect of the
-                            significance I discussed in the previous chapter. My theory is
-                            an elaboration of the ideas of ‘causal’ theorists, including
-                            Kripke, Evans and Sainsbury.
-                        </p>
-                    </details>
-                </dd>
-            </div>
-        {% endfor %}
-    </dl>
-</section>
-<section>
-    <h2>Talks</h2>
-    <span>({{ info.symbols.invited }} invited, {{
-        info.symbols.departmental}} departmental, otherwise
+            {% endfor %}
+        </dl>
+    </section>
+    <section>
+        <h2>Chapters</h2>
+        <dl class="paper-list">
+            {% for c in sql("
+                SELECT chapters.title as chapter_title,
+                edited_volumes.title as volume_title,
+                date,
+                Coalesce(chapters.url, 'https://doi.org/'
+                || chapters.doi) AS chapter_link,
+                Coalesce(edited_volumes.url, 'https://doi.org/'
+                || edited_volumes.doi) AS volume_link,
+                shorttitle,
+                abstract,
+                file_path,
+                editor.firstname                          AS editor_firstname,
+                editor.lastname                           AS editor_lastname,
+                statuses.symbol AS status
+                FROM   chapters
+                INNER JOIN edited_volumes
+                ON chapters.volume = edited_volumes.edited_volume_id
+                INNER JOIN people editor
+                ON edited_volumes.editor = editor.personid
+                INNER JOIN people author
+                ON chapters.author = author.personid
+                INNER JOIN statuses
+                ON chapters.status = statuses.name
+                WHERE  author.firstname = 'Hugo'
+                AND author.lastname = 'Heagren';
+                ")%}
+                <div class="article">
+                    <dt class="decoration">
+                        {%- if c.date -%}
+                            <time datetime="{{ c.date }}">{{ c.date.year }}</time>
+                        {%- else -%}
+                            Forth.
+                        {%- endif -%}
+                    </dt>
+                    <a href="{{ c.file_path }}"
+                       download="Hugo-Heagren-{{ c.shorttitle }}-{{ c.date.year }}.pdf">{{ fileicon }}</a>
+                    <dd>
+                        <div class="article-text">
+                            {{ '<a href="' ~ c.chapter_link ~'">' if c.chapter_link}}
+                            {{- c.chapter_title -}}
+                            {{"</a>" if c.chapter_link }}
+                            {{ '<a href="' ~ c.volume_link ~'">' if c.volume_link}}
+                            <i> {{ c.volume_title }}</i>{{"</a>" if c.volume_link }}
+                                edited by {{ c.editor_firstname }} {{ c.editor_lastname }}
+                                {{- '&nbsp;' ~ c.status -}}
+                                {% if c.abstract %}
+                                    <details class="abstract">
+                                        <summary class="decoration abstract-label">abstract</summary>
+                                        <p>{{ c.abstract }}</p>
+                                    </details>
+                                {%- endif -%}
+                            </div>
+                        </dd>
+                    </div>
+                {% endfor %}
+            </dl>
+        </section>
+        <section id="dissertation">
+            {% set diss = sql("
+                            select
+                            dissertation_title as title,
+                            dissertation_shorttitle as shorttitle,
+                            dissertation_file_path as file_path,
+                            institutions.name as institution,
+                            upper(\"date\") as \"date\"
+                            from degrees
+                            inner join people on degrees.student = people.personid
+                            inner join institutions on degrees.institution = institutions.institutionid
+                            where firstname = 'Hugo' and lastname = 'Heagren';")
+                        | first %}
+            <h2>Dissertation</h2>
+            <dl class="paper-list">
+                <div class="article">
+                    <dt class="decoration">
+                        <time datetime="{{ diss.date }}">{{ diss.date.year }}</time>
+                    </dt>
+                    <a href="{{ diss.file_path }}"
+                       download="Hugo-Heagren-thesis-{{ diss.shorttitle }}-{{ diss.year }}.pdf">{{ fileicon }}</a>
+                    <dd>
+                        {{ diss.title }} <i>{{ diss.institution }}</i>
+                        <details class="abstract">
+                            {# The biblatex-xml conversion mechanism stores
+	  the abstract as a flat string. Because I can't
+	  recover the right line breaks, I'm just printing
+	  it manually. At some point I'll move to a proper
+	  database and this problem will go away. See
+	  https://tex.stackexchange.com/q/80281/238079 for
+	  discussion. #}
+                            <summary class="decoration abstract-label">abstract</summary>
+                            <p>Many philosophers have presumed something like:</p>
+                            <p>
+                                {# djlint:off H021 #}
+                                <span style="font-weight: bold;">Unity.</span>
+                                <span style="font-style: italic;">
+                                    {# djlint:on #} The nature of the
+                                    significance of names, perceptual
+                                    experiences and singular thoughts is
+                                    the same. This shared significance
+                                    is often called ‘content’.
+                                </span>
+                            </p>
+                            <p>
+                                This presumption has gone largely undefended, though it has
+                                been relied on in a variety of philosophical work. The purpose
+                                of this dissertation is to provide good reasons to think it is
+                                true, and to draw out its immediate and significant
+                                consequences. This latter goal requires three separate
+                                theories: of what has content, of what content is, and of how
+                                it is determined what content is had by which things which
+                                have it. I devote a chapter to each.
+                            </p>
+                            <p>
+                                Chapter 1 introduces the terms of the project, and situates it
+                                with respect to some recent figures.
+                            </p>
+                            <p>
+                                Chapter 2 offers a good reason to believe Unity and also
+                                functions as a historical survey. Summarising the literature
+                                on these issues since Frege, I divide the examples and cases
+                                which arise in these discussions into four groups, and show
+                                that each kind of case arises in discussions of all three
+                                phenomena. On this basis I offer a methodological argument for
+                                Unity. I believe this is the first such argument.
+                            </p>
+                            <p>
+                                In Chapter 3 I argue for a view of what things have content.
+                                This is important because prima facie, names, thoughts and
+                                perceptual experiences are very different kinds of thing, and
+                                it would be surprising if they bore identical relations to the
+                                world. In fact I show that names, thoughts and experiences are
+                                not the things which really bear content and that the things
+                                which do are not so different after all: utterances of names,
+                                cognitive tokens of concepts, and ‘object files’.
+                            </p>
+                            <p>
+                                Chapter 4 describes my theory of the nature of the
+                                ‘significance’ in Unity: something’s significance is a
+                                combination of its referent (if any), and the properties an
+                                agent judges to hold of that referent. I show that when
+                                properly understood, the account handles well all the existing
+                                concerns across the literature.
+                            </p>
+                            <p>
+                                This kind of account is not new. Those who have held similar
+                                views (and even those who have argued against them) have all
+                                assumed that on such a view, what referent something has is
+                                determined by the satisfaction of the properties believed to
+                                hold of that referent. This principle has been the basis of
+                                many arguments against views like mine and I reject it. But
+                                this leaves a gap in my account: if reference is not
+                                determined by satisfaction, how is it determined? In Chapter 5
+                                I close with a discussion of what fixes each aspect of the
+                                significance I discussed in the previous chapter. My theory is
+                                an elaboration of the ideas of ‘causal’ theorists, including
+                                Kripke, Evans and Sainsbury.
+                            </p>
+                        </details>
+                    </dd>
+                </div>
+            </dl>
+        </section>
+        <section>
+            <h2>Talks</h2>
+            {#
+  <span>({{ info.symbols.invited }} invited, {{
+    info.symbols.departmental}} departmental, otherwise
     refereed)</span>
-    <dl class="talk-list">
-        {% for p in research
-            | selectattr("type", "eq", "presentation")
-            | selectattr("entrysubtype", "ne", "response")
-            | sort(attribute='date', reverse=true) %}
-            <dt class="decoration">
-                <time datetime="{{ p.date }}">{{ p.year }}</time>
-            </dt>
-            <dd>
-                {% if p.url %}<a href={{ p.url }}>{% endif %}
-                    {{ p.title }}{{ ": " ~ p.subtitle if p.subtitle }}
-                    {% if p.url %}</a>{% endif %}
-                <i>
-                    ({%- if p.eventnumber -%}
-                    {{- p.eventnumber | int | ordinal  ~ ' ' -}}
-                {%- endif -%}
-                {{ p.eventtitle }}
-                {%- if p.institution | first %}; {{ p.institution | first -}}
-                {% endif -%}
-                )</i> {{ info.symbols[p.presentationtype] }}
-            </dd>
-        {% endfor %}
-    </dl>
-</section>
-{% endblock %}
+  #}
+            <dl class="talk-list">
+                {% for p in sql("
+                    SELECT   talks.title,
+                    talks.subtitle,
+                    talks.date,
+                    talks.eventtitle,
+                    trim(to_char(talks.eventnumber, '999th')) AS eventnumber,
+                    institutions.name as institution,
+                    talks.recordingurl,
+                    statuses.symbol AS status
+                    FROM     talks
+                    INNER JOIN statuses     ON talks.status = statuses.name
+                    INNER JOIN people       ON talks.speaker = people.personid
+                    INNER JOIN institutions ON talks.institution = institutions.institutionid
+                    WHERE
+                    firstname = 'Hugo' AND lastname = 'Heagren'
+                    ORDER BY talks.date DESC;") %}
+                    <dt class="decoration">
+                        <time datetime="{{ p.date }}">{{ p.date.year }}</time>
+                    </dt>
+                    <dd>
+                        {% if p.recordingurl %}<a href={{ p.recordingurl }}>{% endif %}
+                            {{ p.title }}{{ ": " ~ p.subtitle if p.subtitle }}
+                            {% if p.recordingurl %}</a>{% endif %}
+                        <i>
+                            ({{- p.eventnumber ~ " " if p.eventnumber -}}
+                            {{ p.eventtitle }}; {{ p.institution -}}
+                            )</i>{{ " " ~ p.status if p.status }}
+                        </dd>
+                    {% endfor %}
+                </dl>
+            </section>
+        {% endblock %}

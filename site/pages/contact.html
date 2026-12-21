@@ -16,25 +16,25 @@
        If you have made it to the bottom of this comment then, like
        me, you should probably get out more. -->
         The best way to contact me is by email:
-        <a class="email" href="mailto:{{ info.email | html_mung }}">{{ info.email | html_mung }}</a>.
+        <a class="email" href="mailto:{{ MY_EMAIL_ADDRESS | html_mung }}">{{ MY_EMAIL_ADDRESS | html_mung }}</a>.
     </p>
     <p>
         You can also find me on
-        <a href="https://philpeople.org/profiles/hugo-heagren">PhilPeople</a>,
-        <a href="https://github.com/Hugo-Heagren">GitHub</a>,
-        <a href="https://scholar.social/@HugoHeagren">Mastodon</a> and
-        <a href="https://scholar.google.com/citations?user=PfEED4kAAAAJ">Google
-            Scholar</a>.
+	{% for title, url in sql("SELECT title, url FROM my.web_presences; ")%}
+	<a href="{{ url }}">{{ title }}</a>
+	{{- " and " if (loop.revindex0 == 1 ) else (", " if not(loop.last)) -}}
+	{%- endfor %}.
             <!-- Yes, this is the correct way to display this. See
        https://info.orcid.org/documentation/integration-guide/orcid-id-display-guidelines/#h-compact-orcid-id
     -->
+	{% set orcid = sql("select value from my.other_identifiers where title = 'orcid';")[0][0] %}
             My ORCID iD is
-            <a id="orcid-id" href="https://orcid.org/{{ info.orcid }}">
+            <a id="orcid-id" href="https://orcid.org/{{ orcid }}">
                 <img id="orcid-logo"
                      src="./assets/orcid-logo.svg"
                      alt=""
                      height="24"
                      width="24">
-                {{ info.orcid }}</a>.
+                {{ orcid }}</a>.
             </p>
         {% endblock %}

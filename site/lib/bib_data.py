@@ -1,5 +1,4 @@
 from edtf import EDTFObject
-import pandas as pd
 
 bib_date_components = {"day", "month", "year", "hour", "minute", "second", "timezone"}
 
@@ -29,28 +28,6 @@ class BibEntry(dict):
             else:
                 raise KeyError(
                     f"Cannot get '{key}' because 'date' is not set or is not an EDTFObject"
-                )
-        elif key == "eval_data":
-            val = self.get("eval_data")
-            # We store multiple files by splitting them with "; ". I
-            # chose this because it's what Ebib does. It's not ideal
-            # and eventually I'll move to a proper database anyway.
-            data_file_list = self.get("file").split("; ")
-            if val:
-                return val
-            elif data_file_list:
-                dt = pd.concat(
-                    (pd.read_csv(data_file) for data_file in data_file_list),
-                    ignore_index=True
-                )
-                # Collect all the data into the table
-                # for data_file in data_file_list:
-                #     dt = datatable.rbind(dt, datatable.fread(data_file))
-                self.eval_data = dt
-                return dt
-            else:
-                raise KeyError(
-                    f"Cannot get '{key}' because entry {self.id} has no data file"
                 )
             # Fallback to standard dict behaviour
         else:

@@ -7,11 +7,10 @@ import git
 import datetime  # For lastmod times in sitemap URLs
 import unicodedata
 import argparse
-from lxml import etree
 import rcssmin
-import json
-from lib import bib_parser as bp
-import pandas as pd
+import psycopg2
+from psycopg2.extras import DictCursor
+from os import getenv
 
 # * Arguments
 
@@ -36,12 +35,6 @@ arg_parser.add_argument(
     "out_dir", help="Output directory for site artifacts", action=PathAction
 )
 
-arg_parser.add_argument("bib_xml_file", help="BibLaTeXML file with bibliography data")
-
-arg_parser.add_argument(
-    "info_json_file", help="JSON file containing general information on me"
-)
-
 # Parse the args!
 args = arg_parser.parse_args()
 
@@ -60,26 +53,41 @@ env = Environment(
     loader=FileSystemLoader(site_dir), trim_blocks=True, lstrip_blocks=True
 )
 
-# * Environment data
-# ** General info
+# * DB connection
 
-# Load general info into the global environment
-with open(args.info_json_file) as f:
-    env.globals["info"] = json.load(f)
+# TODO Find some way of storing the database credentials outside!
+db_conn = psycopg2.connect(
+    user=getenv("CV_DB_USER"),
+    password=getenv("CV_DB_PWD"),
+    host=getenv("CV_DB_HOST"),
+    port="11642",
+    dbname="defaultdb",
+    sslmode="require",
+)
 
-# ** Eval data schema
 
-# This is useful for getting the shortnames of columns, or filtering
-# columns by type, etc. in jinja templates.
-with open(repo_dir / "teaching-evals/schema.json") as f:
-    env.globals["eval_schema"] = json.load(f)
+def sql(query, *args):
+    """
+    Run query against the DB, with args if specified and return a list
+    of dictionaries with column names as keys and row values as
+    values.
+    """
+    with db_conn.cursor(cursor_factory=DictCursor) as curs:
+        if args:
+            curs.execute(query,args)
+        else:
+            curs.execute(query)
+        return curs.fetchall()
 
-# ** Bibliography data
+env.globals["sql"] = sql
 
-biblatex_parser = etree.XMLParser(target=bp.BibLateXMLParser(), remove_blank_text=True)
-
-# Parse the data into the environment
-env.globals["research"] = etree.parse(args.bib_xml_file, biblatex_parser)
+env.globals["MY_EMAIL_ADDRESS"] = sql(
+    """
+    SELECT address
+    FROM   my.email_addresses
+    WHERE  current_date <@ "primary" 
+    """
+)[0][0]
 
 # * Jinja filters
 # ** HTML Munging
@@ -108,11 +116,6 @@ def html_mung(value):
 
 # Make available
 env.filters["html_mung"] = html_mung
-
-# ** Datatables
-
-# TODO not sure what to do here.
-env.filters["dataframe_concat"] = pd.concat
 
 # ** Ordinals
 
@@ -199,4 +202,4 @@ with open(out_dir / "robots.txt", "w") as robots:
 
 # ** Copy all the assets
 
-copytree(repo_dir / "assets", out_dir / "assets", dirs_exist_ok=True) 
+copytree(repo_dir / "assets", out_dir / "assets", dirs_exist_ok=True)

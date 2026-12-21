@@ -5,17 +5,51 @@
     <link rel="stylesheet"
           href="https://cdn.jsdelivr.net/npm/charts.css/dist/charts.min.css">
 {% endblock %}
-{% set class_list = research | selectattr('type', 'eq', 'teaching') | selectattr("file") %}
+{% set toc_module_list = sql("
+    -- Create a temp view to hold all the data
+    CREATE OR REPLACE TEMPORARY VIEW my_modules
+    AS
+    ( SELECT m.title,
+    Format('sec-module-feedback-%s', moduleid) AS section_id,
+    description,
+    tfq.short_text                             AS text,
+    tfq.type_name,
+    tfd.answer,
+    ts.\"date\",
+    m.moduleid,
+    tw.role,
+    tfq.questionid,
+    tfd.include,
+    -- This is here to make counting easier below
+    tfs.surveyid
+    FROM   modules m
+    INNER JOIN teaching_sessions ts
+    ON m.moduleid = ts.\"module\"
+    INNER JOIN teaching_feedback_surveys tfs
+    ON ts.teaching_session_id = tfs.\"session\"
+    INNER JOIN teaching_feedback_data tfd
+    ON tfs.surveyid = tfd.survey
+    INNER JOIN teaching_feedback_questions tfq
+    ON tfd.question = tfq.questionid
+    INNER JOIN teaching_work tw
+    ON ts.teaching_session_id = tw.\"session\"
+    INNER JOIN people p
+    ON tw.person = p.personid
+    -- Filter for the ones I have taught on
+    WHERE  ( p.firstname, p.lastname) = ('Hugo', 'Heagren') );
+    -- Select for TOC
+    SELECT   section_id,
+    title
+    FROM     my_modules
+    GROUP BY section_id,
+    title
+    ORDER BY Max(Upper(\"date\")) DESC;
+") %}
 {% set title = "Teaching Evals" %}
 {% block toc %}
     {{ toc_item('averages', 'Averages across all teaching') }}
-    {%- for t in class_list -%}
-        {%- set title -%}
-            {{- t.title -}}
-            {%- if t.part %}: {{ t.part }}
-            {%- endif -%}
-        {%- endset -%}
-        {{- toc_item(t.id, title) }}{%- endfor -%}
+    {%- for section_id, title in toc_module_list -%}
+        {{- toc_item(section_id, title) }}{%- endfor -%}
     {% endblock %}
     {% block content %}
         <p>
@@ -31,11 +65,13 @@
             comments at the end. For each module, there's a bar chart
             of the mean score on each quantitative measure, and then a
             subheading for each qualitative question with students'
-            comments quoted underneath (in their original form,
-            without spell checking or other editorialising). <i>n</i>
-            is the number of students who filled out the survey. There
-            is also a bar chart of <a href="#averages">my average
-            scores across all modules</a>.
+            comments quoted underneath. Comments are printed in their
+            original form, without spell checking or other
+            editorialising, though I have screened out uninformative
+            comments like ‘N/A’ and ‘none’. <i>n</i> is the number of
+            students who filled out the survey. There is also a bar
+            chart of <a href="#averages">my average scores across all
+            modules</a>.
         </p>
         <p>
             Before all that, here are three comments left anonymously
@@ -69,47 +105,96 @@
             great classes.
             <p class="attribution">King’s-wide teaching award nomination</p>
         </blockquote>
-        {% macro scores_table(table) -%}
-            <table class="charts-css bar data-spacing-5 data-outside show-heading show-labels">
-                <caption>Mean score for quantitative questions (n={{ table[table.columns[0]].count() }})</caption>
-                <caption class="table-leader">The seminar leader:</caption>
-                {% for q in eval_schema['columns'] | selectattr('type', 'eq', 'integer') %}
-		       {% set mean = table[q.name].mean() %}
-                        <tr>
-                            <th scope="row">
-			      {{ q.shortname }}
-                            </th>
-                            <td style="--size: {{ mean / 5 }}">
-                                <span class="data">{{ mean | round(1) }}</span>
-                            </td>
-                {% endfor %}
-            </table>
-        {%- endmacro %}
         <section id="averages">
             <h2>Averages across all teaching</h2>
-            {% set all_evals = research | selectattr('type', 'eq', 'teaching') | selectattr("file") | map(attribute='eval_data') | dataframe_concat %}
-            {{ scores_table(all_evals) }}
+            {% set total_surveys = sql("
+                            SELECT Count(DISTINCT( surveyid ))
+                            FROM   my_modules
+                            WHERE  Cast(type_name AS REGTYPE) = Cast('integer' AS REGTYPE);
+                        ")[0][0] %}
+            <table class="charts-css bar data-spacing-5 data-outside show-heading show-labels">
+                <caption>Mean score for quantitative questions (n={{ total_surveys }})</caption>
+                <caption class="table-leader">
+                    The {{ sql("select distinct(role) from my_modules;") | map("first") | join("/") -}}:
+                </caption>
+                {% for question, score in sql("
+                    SELECT text,
+                    Avg(Cast(answer AS INT)) AS score
+                    FROM   my_modules
+                    WHERE  Cast(type_name AS REGTYPE) = Cast('integer' AS REGTYPE)
+                    GROUP  BY text;
+                    ")%}
+                    <tr>
+                        <th scope="row">{{ question }}</th>
+                        <td style="--size: {{ score / 5 }}">
+                            <span class="data">{{ score | round(1) }}</span>
+                        </td>
+                    </tr>
+                {% endfor %}
+            </table>
         </section>
-        {% for t in research | selectattr('type', 'eq', 'teaching') | selectattr("file") %}
-            <section id="{{ t.id }}">
-                <h2>
-                    {{- t.title -}}
-                    {%- if t.part %}: {{ t.part }}
-                    {% endif -%}
-                </h2>
-                {% set tbl = t.eval_data %}
-                {{ scores_table(tbl) }}
-                {% for q in tbl.columns  %}
-                    {% set comments = tbl[q].to_list() | select('string') %}
-                    {% if comments | first %}
-                        <h3>{{ q }}</h3>
-                        {% for c in comments %}
+        {% for section_id, moduleid, title, description, role, total_numerical_surveys in sql("
+            SELECT   section_id,
+            moduleid,
+            title,
+            description,
+            role,
+            Count(DISTINCT(surveyid)) filter (WHERE (
+            cast(type_name AS regtype) = cast('int' AS regtype))) AS total_numerical_surveys
+            FROM     my_modules
+            GROUP BY section_id,
+            moduleid,
+            title,
+            description,
+            role
+            ORDER BY max(upper(\"date\")) DESC;
+            ") %}
+            <section id="{{ section_id }}">
+                <h2>{{ title }}</h2>
+                {% if description -%}<i>{{ description }}</i>{%- endif %}
+                    <table class="charts-css bar data-spacing-5 data-outside show-heading show-labels">
+                        <caption>Mean score for quantitative questions (n={{ total_numerical_surveys }})</caption>
+                        <caption class="table-leader">The {{ role }}:</caption>
+                        {% for question, score in sql("
+                            SELECT text,
+                            Round(Avg(Cast(answer AS INT)), %s) AS score
+                            FROM   my_modules
+                            WHERE  Cast(type_name AS REGTYPE) = Cast('integer' AS REGTYPE)
+                            AND moduleid = 3
+                            GROUP  BY text;
+                            ", moduleid) %}
+                            <tr>
+                                <th scope="row">{{ question }}</th>
+                                <td style="--size: {{ score / 5 }}">
+                                    <span class="data">{{ score | round(1) }}</span>
+                                </td>
+                            </tr>
+                        {% endfor %}
+                    </table>
+                    {% for question, questionid in sql("
+                        SELECT text,
+                        questionid
+                        FROM   my_modules
+                        WHERE  Cast(type_name AS REGTYPE) = Cast('text' AS REGTYPE)
+                        AND moduleid = %s
+                        GROUP  BY text,
+                        questionid;
+                        ", moduleid) %}
+                        <h3>{{ question }}</h3>
+                        {% for comment in sql("
+                            SELECT answer
+                            FROM   my_modules
+                            WHERE  moduleid = %s
+                            AND questionid = %s
+                            AND include is true
+                            AND (answer NOT similar TO
+			'([Nn]/[Aa])|( *- *)|([Nn]o([np]e)*[, .]*)');
+                            ", moduleid, questionid)%}
                             <blockquote class="no-collapse-whitespace">
-                                {{- c }}
+                                {{- comment[0] }}
                             </blockquote>
                         {% endfor %}
-                    {% endif %}
-                {% endfor %}
-            </section>
-        {% endfor %}
-    {% endblock %}
+                    {% endfor %}
+                </section>
+            {% endfor %}
+        {% endblock %}

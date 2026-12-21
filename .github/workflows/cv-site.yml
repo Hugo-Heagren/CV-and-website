@@ -23,6 +23,10 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
+    env:
+      CV_DB_USER: ${{ secrets.CV_DB_USER }}
+      CV_DB_PWD: ${{ secrets.CV_DB_PWD }}
+      CV_DB_HOST: ${{ secrets.CV_DB_HOST }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
